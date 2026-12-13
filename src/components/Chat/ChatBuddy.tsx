@@ -184,7 +184,7 @@ export default function ChatBuddy() {
                       ? 'bg-gradient-to-r from-violet-600 to-purple-600 border-violet-500/40 text-white rounded-tr-none shadow-md shadow-violet-500/20'
                       : 'bg-[#0f1426]/90 border-white/8 text-slate-200 rounded-tl-none shadow-sm font-medium'
                   }`}>
-                    {renderMarkdown(m.text)}
+                    {renderMarkdown(m.text, { theme: 'dark' })}
                   </div>
                 )}
               </div>

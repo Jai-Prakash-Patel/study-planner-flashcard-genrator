@@ -128,7 +128,7 @@ function ZenChat({ onClose: _onClose }: { onClose: () => void }) {
                     ? 'bg-gradient-to-br from-violet-600 to-purple-700 border-violet-500/50 text-white rounded-tr-none shadow-md shadow-violet-500/20'
                     : 'bg-[#0f1426]/90 border-white/8 text-slate-200 rounded-tl-none font-medium'
                 }`}>
-                  {renderMarkdown(m.text)}
+                  {renderMarkdown(m.text, { theme: 'dark' })}
                 </div>
               )
             }

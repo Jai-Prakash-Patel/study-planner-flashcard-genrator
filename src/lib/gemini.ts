@@ -10,11 +10,110 @@ function getGenAIClient(): GoogleGenerativeAI {
   return new GoogleGenerativeAI(apiKey);
 }
 
-const MODELS = [
-  'gemini-2.0-flash',
-  'gemini-2.0-flash-lite',
-  'gemini-2.5-flash-lite-preview-06-17',
+// Default models ordered by capability and efficiency (Gemini 3.x series)
+const DEFAULT_MODELS = [
+  'gemini-3.5-flash-lite',
+  'gemini-3.6-flash',
+  'gemini-flash-lite-latest',
+  'gemini-3-flash-preview',
+  'gemini-3.8-flash',
+  'gemini-3.5-flash',
+  'gemini-flash-latest',
 ];
+
+let cachedSupportedModels: string[] | null = null;
+
+/**
+ * Filter and sort available models so fast/flash models come first.
+ * Specifically excludes decommissioned 2.x and 1.x models and non-text/tts/image models.
+ */
+function prioritizeModels(models: string[]): string[] {
+  const filtered = models.filter((m) =>
+    !m.includes('embedding') &&
+    !m.includes('imagen') &&
+    !m.includes('aqa') &&
+    !m.includes('tts') &&
+    !m.includes('image') &&
+    !m.includes('clip') &&
+    !m.includes('banana') &&
+    !m.includes('robotics') &&
+    !m.includes('transcribe') &&
+    !m.includes('lyria') &&
+    // Exclude retired models that Google blocks for new users
+    !m.includes('gemini-2.') &&
+    !m.includes('gemini-1.') &&
+    !m.includes('gemini-1.5') &&
+    !m.includes('gemini-2.0') &&
+    !m.includes('gemini-2.5')
+  );
+
+  return filtered.sort((a, b) => {
+    // 3.5-flash-lite first (fastest and highly available)
+    if (a.includes('3.5-flash-lite') && !b.includes('3.5-flash-lite')) return -1;
+    if (!a.includes('3.5-flash-lite') && b.includes('3.5-flash-lite')) return 1;
+
+    // 3.6-flash next
+    if (a.includes('3.6-flash') && !b.includes('3.6-flash')) return -1;
+    if (!a.includes('3.6-flash') && b.includes('3.6-flash')) return 1;
+
+    // flash-lite-latest next
+    if (a.includes('flash-lite-latest') && !b.includes('flash-lite-latest')) return -1;
+    if (!a.includes('flash-lite-latest') && b.includes('flash-lite-latest')) return 1;
+
+    // 3-flash-preview next
+    if (a.includes('3-flash-preview') && !b.includes('3-flash-preview')) return -1;
+    if (!a.includes('3-flash-preview') && b.includes('3-flash-preview')) return 1;
+
+    // 3.8-flash next
+    if (a.includes('3.8-flash') && !b.includes('3.8-flash')) return -1;
+    if (!a.includes('3.8-flash') && b.includes('3.8-flash')) return 1;
+
+    // Flash before Pro
+    const aFlash = a.includes('flash');
+    const bFlash = b.includes('flash');
+    if (aFlash && !bFlash) return -1;
+    if (!aFlash && bFlash) return 1;
+
+    return 0;
+  });
+}
+
+/**
+ * Dynamically discover supported models for the API key directly from Google.
+ */
+export async function getSupportedModels(apiKey?: string): Promise<string[]> {
+  if (cachedSupportedModels && cachedSupportedModels.length > 0) {
+    return cachedSupportedModels;
+  }
+
+  const key = apiKey || getApiKey();
+  if (key && key.trim()) {
+    try {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${key.trim()}`);
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data.models)) {
+          const supported = data.models
+            .filter((m: { supportedGenerationMethods?: string[] }) =>
+              Array.isArray(m.supportedGenerationMethods) &&
+              m.supportedGenerationMethods.includes('generateContent')
+            )
+            .map((m: { name: string }) => m.name.replace(/^models\//, ''));
+
+          if (supported.length > 0) {
+            cachedSupportedModels = prioritizeModels(supported);
+            console.log('[Gemini client] Discovered supported models:', cachedSupportedModels);
+            return cachedSupportedModels;
+          }
+        }
+      }
+    } catch (e) {
+      console.warn('[Gemini client] Failed to fetch dynamic model list, using fallback:', e);
+    }
+  }
+
+  return DEFAULT_MODELS;
+}
 
 interface GeminiError {
   message?: string;
@@ -81,7 +180,9 @@ export async function callGeminiWithRetryAndFallback<T>(
   let lastError: unknown = null;
   let hitQuotaError: unknown = null;
 
-  for (const modelName of MODELS) {
+  const modelsToTry = await getSupportedModels();
+
+  for (const modelName of modelsToTry) {
     let delay = initialDelayMs;
     for (let attempt = 0; attempt < maxRetriesPerModel; attempt++) {
       try {
@@ -95,7 +196,7 @@ export async function callGeminiWithRetryAndFallback<T>(
         if (isQuotaError(error)) {
           hitQuotaError = error;
           console.warn(`[Gemini client] Quota/Rate limit exceeded for model ${modelName}. Switching to fallback model...`);
-          break; // Exit retry loop for current model, proceed to next model in MODELS
+          break; // Exit retry loop for current model, proceed to next model
         }
 
         if (!isTransientError(error)) {
@@ -142,18 +243,62 @@ export async function callGeminiWithRetryAndFallback<T>(
 }
 
 /**
- * Validate an API key by sending a simple prompt with retry and fallback.
+ * Validate an API key by verifying it with Google's ModelService and testing generation.
  */
 export async function validateApiKey(apiKey: string): Promise<boolean> {
+  const cleanKey = apiKey ? apiKey.trim() : '';
+  if (!cleanKey) {
+    throw new Error('Please enter a Gemini API Key.');
+  }
+
   try {
-    return await callGeminiWithRetryAndFallback(async (modelName) => {
-      const genAI = new GoogleGenerativeAI(apiKey);
-      const model = genAI.getGenerativeModel({ model: modelName });
-      const testPrompt = 'Respond with exactly one word: OK.';
-      const result = await model.generateContent(testPrompt);
-      const text = result.response.text();
-      return !!text;
-    });
+    // 1. Validate key and discover real available models from Google ModelService
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${cleanKey}`);
+    if (!res.ok) {
+      const errJson = await res.json().catch(() => null);
+      const errMsg = errJson?.error?.message || `HTTP ${res.status}: Failed to authenticate API key.`;
+      throw new Error(errMsg);
+    }
+
+    const data = await res.json();
+    const modelsList: Array<{ name: string; supportedGenerationMethods?: string[] }> = Array.isArray(data.models) ? data.models : [];
+
+    const supported = modelsList
+      .filter((m) => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+      .map((m) => m.name.replace(/^models\//, ''));
+
+    if (supported.length === 0) {
+      throw new Error('This API key is valid, but has no models enabled for text generation.');
+    }
+
+    // Cache the discovered models for this active key
+    cachedSupportedModels = prioritizeModels(supported);
+
+    // 2. Perform test generation using top candidate models (with fallback if one is busy)
+    const testCandidates = cachedSupportedModels.length > 0 ? cachedSupportedModels : DEFAULT_MODELS;
+    const genAI = new GoogleGenerativeAI(cleanKey);
+    let lastErr: unknown = null;
+
+    for (const testModel of testCandidates.slice(0, 4)) {
+      try {
+        const model = genAI.getGenerativeModel({ model: testModel });
+        const result = await model.generateContent('Respond with exactly one word: OK.');
+        const text = result.response.text();
+        if (text) {
+          console.log(`[validateApiKey] Successfully verified with model: ${testModel}`);
+          return true;
+        }
+      } catch (err: any) {
+        lastErr = err;
+        console.warn(`[validateApiKey] Candidate model ${testModel} failed:`, err?.message || err);
+        // Continue to next candidate model
+      }
+    }
+
+    if (lastErr) {
+      throw lastErr;
+    }
+    return true;
   } catch (error) {
     console.error('API Key validation failed:', error);
     throw error;
@@ -357,3 +502,194 @@ Keep your answers engaging, well-formatted (use bullet points or bold text), and
     throw new Error((error as Error).message || 'Failed to send message. Please check your API key.');
   }
 }
+
+// ── YouTube Transcript to Quiz & Flashcards ─────────────────
+
+export interface QuizQuestion {
+  id: string;
+  question: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string;
+}
+
+export interface VideoStudyMaterial {
+  title: string;
+  summary: string;
+  keyTakeaways: string[];
+  quiz: QuizQuestion[];
+  flashcards: {
+    question: string;
+    answer: string;
+    hint?: string;
+  }[];
+}
+
+export async function generateStudyMaterialFromTranscript(
+  transcriptText: string,
+  videoTitle: string,
+  quizCount: number = 5,
+  cardCount: number = 8
+): Promise<VideoStudyMaterial> {
+  const truncatedTranscript = transcriptText.slice(0, 25000);
+
+  const prompt = `
+You are an expert educator and cognitive learning specialist.
+Analyze the following video transcript for the video titled "${videoTitle}".
+
+Your task:
+1. Provide a concise, highly insightful summary of the video (2-3 paragraphs).
+2. List 4 to 6 key takeaways/core concepts explained in the video.
+3. Create exactly ${quizCount} multiple-choice quiz questions based on the key facts, principles, and concepts taught in the video:
+   - Each question must have exactly 4 plausible options.
+   - correctIndex must be the index (0, 1, 2, or 3) of the correct option.
+   - explanation must clearly explain WHY that answer is correct, directly referencing the video content.
+4. Create exactly ${cardCount} active-recall flashcards:
+   - Each card must have a precise question on the front and a comprehensive, easy-to-understand answer on the back.
+   - Provide a helpful hint for each card.
+
+Video Transcript:
+"""
+${truncatedTranscript}
+"""
+`;
+
+  try {
+    return await callGeminiWithRetryAndFallback(async (modelName) => {
+      const genAI = getGenAIClient();
+      const model = genAI.getGenerativeModel({ model: modelName });
+
+      const result = await model.generateContent({
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        generationConfig: {
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: SchemaType.OBJECT,
+            properties: {
+              title: { type: SchemaType.STRING },
+              summary: { type: SchemaType.STRING },
+              keyTakeaways: {
+                type: SchemaType.ARRAY,
+                items: { type: SchemaType.STRING }
+              },
+              quiz: {
+                type: SchemaType.ARRAY,
+                items: {
+                  type: SchemaType.OBJECT,
+                  properties: {
+                    id: { type: SchemaType.STRING },
+                    question: { type: SchemaType.STRING },
+                    options: {
+                      type: SchemaType.ARRAY,
+                      items: { type: SchemaType.STRING }
+                    },
+                    correctIndex: { type: SchemaType.INTEGER },
+                    explanation: { type: SchemaType.STRING }
+                  },
+                  required: ['id', 'question', 'options', 'correctIndex', 'explanation']
+                }
+              },
+              flashcards: {
+                type: SchemaType.ARRAY,
+                items: {
+                  type: SchemaType.OBJECT,
+                  properties: {
+                    question: { type: SchemaType.STRING },
+                    answer: { type: SchemaType.STRING },
+                    hint: { type: SchemaType.STRING }
+                  },
+                  required: ['question', 'answer']
+                }
+              }
+            },
+            required: ['title', 'summary', 'keyTakeaways', 'quiz', 'flashcards']
+          }
+        }
+      });
+
+      const responseText = result.response.text();
+      if (!responseText) {
+        throw new Error('Empty response from Gemini AI.');
+      }
+      return JSON.parse(responseText);
+    });
+  } catch (error) {
+    console.error('Gemini Transcript Material Error:', error);
+    throw new Error((error as Error).message || 'Failed to generate study materials from video transcript.');
+  }
+}
+
+// ── AI Mock Exam Simulator ──────────────────────────────────
+
+export interface MockExamData {
+  topic: string;
+  difficulty: string;
+  questions: QuizQuestion[];
+}
+
+export async function generateMockExam(
+  topic: string,
+  questionCount: number = 10,
+  difficulty: string = 'Medium',
+  contextNotes?: string
+): Promise<MockExamData> {
+  const prompt = `
+You are a senior university professor and curriculum evaluator.
+Create an authentic, high-yield practice mock examination for students on the topic: "${topic}".
+Difficulty level: ${difficulty}.
+Number of questions: exactly ${questionCount}.
+
+CRITICAL REQUIREMENTS:
+1. Provide exactly ${questionCount} multiple-choice questions.
+2. Each question must have exactly 4 distinct, plausible options.
+3. Indicate correctIndex (0, 1, 2, or 3) for the correct option.
+4. Provide a thorough, educational explanation explaining WHY that answer is correct and why other choices are misconceptions.
+5. If formulas, variables, or math are relevant, wrap them in inline backticks like \`E = mc²\`.
+6. Match questions to the "${difficulty}" difficulty level (Easy = fundamental definitions/concepts; Medium = standard university exam problem solving; Hard = advanced multi-step reasoning and tricky edge cases).
+
+${contextNotes ? `Reference Material / Deck Content:\n"""\n${contextNotes.slice(0, 6000)}\n"""` : ''}
+`;
+
+  return await callGeminiWithRetryAndFallback(async (modelName) => {
+    const genAI = getGenAIClient();
+    const model = genAI.getGenerativeModel({ model: modelName });
+
+    const result = await model.generateContent({
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      generationConfig: {
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: SchemaType.OBJECT,
+          properties: {
+            topic: { type: SchemaType.STRING },
+            difficulty: { type: SchemaType.STRING },
+            questions: {
+              type: SchemaType.ARRAY,
+              items: {
+                type: SchemaType.OBJECT,
+                properties: {
+                  id: { type: SchemaType.STRING },
+                  question: { type: SchemaType.STRING },
+                  options: {
+                    type: SchemaType.ARRAY,
+                    items: { type: SchemaType.STRING }
+                  },
+                  correctIndex: { type: SchemaType.INTEGER },
+                  explanation: { type: SchemaType.STRING }
+                },
+                required: ['id', 'question', 'options', 'correctIndex', 'explanation']
+              }
+            }
+          },
+          required: ['topic', 'difficulty', 'questions']
+        }
+      }
+    });
+
+    const responseText = result.response.text();
+    if (!responseText) throw new Error('Empty response from Gemini AI.');
+    return JSON.parse(responseText);
+  });
+}
+
+

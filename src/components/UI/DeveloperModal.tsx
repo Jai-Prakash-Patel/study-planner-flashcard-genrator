@@ -64,8 +64,11 @@ export default function DeveloperModal({ isOpen, onClose }: DeveloperModalProps)
             {/* Developer Card Header */}
             <div className="relative overflow-hidden flex flex-col sm:flex-row items-center gap-4 bg-gradient-to-r from-indigo-950/40 via-[#1f2937]/60 to-[#111827] border border-indigo-500/30 p-4.5 rounded-2xl transition-all hover:border-indigo-400/60 hover:shadow-[0_0_20px_rgba(99,102,241,0.25)]">
               <img
-                src="/developer_avatar.jpg"
+                src="/developer_avatar.png"
                 alt="Jai Prakash Patel"
+                onError={(e) => {
+                  (e.target as HTMLImageElement).src = '/developer_avatar.jpg';
+                }}
                 className="w-20 h-20 rounded-2xl object-cover border-2 border-indigo-400/80 shadow-[0_0_24px_rgba(99,102,241,0.5)] shrink-0 transition-transform duration-300 hover:scale-105"
               />
               <div className="text-center sm:text-left space-y-1">

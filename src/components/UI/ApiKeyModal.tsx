@@ -8,7 +8,7 @@ import { validateApiKey } from '@/lib/gemini';
 interface ApiKeyModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onKeySaved: () => void;
+  onKeySaved?: () => void;
 }
 
 export default function ApiKeyModal({ isOpen, onClose, onKeySaved }: ApiKeyModalProps) {
@@ -33,12 +33,12 @@ export default function ApiKeyModal({ isOpen, onClose, onKeySaved }: ApiKeyModal
   const handleSave = () => {
     if (!keyInput.trim()) {
       removeApiKey();
-      onKeySaved();
+      onKeySaved?.();
       onClose();
       return;
     }
     saveApiKey(keyInput.trim());
-    onKeySaved();
+    onKeySaved?.();
     onClose();
   };
 
@@ -74,7 +74,7 @@ export default function ApiKeyModal({ isOpen, onClose, onKeySaved }: ApiKeyModal
     removeApiKey();
     setKeyInput('');
     setStatus('idle');
-    onKeySaved();
+    onKeySaved?.();
     onClose();
   };
 

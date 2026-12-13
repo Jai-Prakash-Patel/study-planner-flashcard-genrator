@@ -1,116 +1,295 @@
 'use client';
 
-import React, { useState } from 'react';
-import Navbar from '@/components/UI/Navbar';
+import React, { useState, useEffect } from 'react';
+import Sidebar from '@/components/UI/Sidebar';
 import Dashboard from '@/components/Dashboard/Dashboard';
 import Planner from '@/components/Planner/Planner';
 import Flashcards from '@/components/Flashcards/Flashcards';
+import YouTubeConverter from '@/components/YouTubeConverter/YouTubeConverter';
+import FocusTimerPage from '@/components/FocusTimer/FocusTimerPage';
+import GoalsPage from '@/components/Goals/GoalsPage';
+import ProgressPage from '@/components/Progress/ProgressPage';
+import NotesPage from '@/components/Notes/NotesPage';
+import SettingsPage from '@/components/Settings/SettingsPage';
+import GroupStudyPage from '@/components/GroupStudy/GroupStudyPage';
+import MockExamPage from '@/components/MockExam/MockExamPage';
+import ChillZonePage from '@/components/ChillZone/ChillZonePage';
+import ChatBuddy from '@/components/Chat/ChatBuddy';
+import DeveloperProfile from '@/components/Developer/DeveloperProfile';
 import DeveloperModal from '@/components/UI/DeveloperModal';
+import ApiKeyModal from '@/components/UI/ApiKeyModal';
+import { ArrowLeft } from 'lucide-react';
+import { SignInButton, SignUpButton, Show, UserButton } from '@clerk/nextjs';
 
-const LinkedInIcon = ({ className = "w-3.5 h-3.5" }: { className?: string }) => (
-  <svg className={className} fill="currentColor" viewBox="0 0 24 24">
-    <path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-.5 15.5v-5.3a3.26 3.26 0 0 0-3.26-3.26c-.85 0-1.84.52-2.28 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 0 1 1.4 1.4v4.93h2.75M6.46 10.9v8.37H9.25V10.9H6.46M7.86 6.88a1.45 1.45 0 1 0 0 2.9 1.45 1.45 0 0 0 0-2.9Z"/>
-  </svg>
-);
+export type ActiveTab = 'dashboard' | 'planner' | 'flashcards' | 'mock-exam' | 'youtube' | 'group-study' | 'subjects' | 'focus-timer' | 'chill-zone' | 'calendar' | 'notes' | 'progress' | 'goals' | 'settings' | 'developer';
 
 export default function Home() {
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'planner' | 'flashcards'>('dashboard');
+  const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
   const [isDevModalOpen, setIsDevModalOpen] = useState(false);
-
+  const [isApiKeyModalOpen, setIsApiKeyModalOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [generatePayload, setGeneratePayload] = useState<{ topic: string; notes: string } | null>(null);
   const [selectedDeckId, setSelectedDeckId] = useState<string | null>(null);
 
-  const handleSetGeneratePayload = (payload: { topic: string; notes: string }) => {
-    setGeneratePayload(payload);
+  // Collapse sidebar on mobile by default
+  useEffect(() => {
+    const handleResize = () => {
+      if (window.innerWidth < 768) setSidebarCollapsed(true);
+    };
+    handleResize();
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  const handleSetActiveTab = (tab: string) => {
+    if (tab === 'subjects') {
+      setActiveTab('flashcards');
+    } else if (tab === 'calendar') {
+      setActiveTab('planner');
+    } else {
+      setActiveTab(tab as ActiveTab);
+    }
   };
 
-  const handleClearGeneratePayload = () => {
-    setGeneratePayload(null);
-  };
-
-  const handleSetSelectedDeckId = (id: string | null) => {
-    setSelectedDeckId(id);
+  const pageTitle: Record<string, string> = {
+    dashboard: 'Dashboard',
+    planner: 'AI Study Planner',
+    flashcards: 'Flashcards',
+    'mock-exam': 'AI Mock Exam & Practice Tests',
+    youtube: 'YouTube to Quiz & Flashcards',
+    'focus-timer': 'Focus Timer',
+    'chill-zone': 'Chill & Arcade Lounge',
+    goals: 'Study Goals & Milestones',
+    progress: 'Study Progress & Analytics',
+    notes: 'Notes',
+    settings: 'Settings',
+    developer: 'Developer Profile',
   };
 
   return (
-    <div className="relative flex flex-col min-h-screen overflow-hidden text-slate-100 bg-[#070b14] pt-20 sm:pt-24">
-
-      {/* Ambient Blobs — deep violet + cyan */}
-      <div className="bg-blob w-[500px] h-[500px] bg-violet-700/12 top-0 -left-40" />
-      <div className="bg-blob w-[400px] h-[400px] bg-cyan-500/8 bottom-20 -right-32" style={{ animationDelay: '-5s' }} />
-      <div className="bg-blob w-72 h-72 bg-violet-500/7 top-[45%] left-[60%]" style={{ animationDelay: '-10s' }} />
-      <div className="bg-blob w-64 h-64 bg-emerald-500/6 top-[70%] left-[15%]" style={{ animationDelay: '-15s' }} />
-
-      {/* Navigation */}
-      <Navbar
+    <div className="min-h-screen relative overflow-x-hidden" style={{ background: 'linear-gradient(135deg, #f0f4ff 0%, #e8f0fe 50%, #f0f4ff 100%)' }}>
+      {/* Sidebar */}
+      <Sidebar
         activeTab={activeTab}
-        setActiveTab={setActiveTab}
+        setActiveTab={handleSetActiveTab}
+        collapsed={sidebarCollapsed}
+        setCollapsed={setSidebarCollapsed}
         openDevModal={() => setIsDevModalOpen(true)}
+        openApiKeyModal={() => setIsApiKeyModalOpen(true)}
       />
+
+      {/* Mobile overlay */}
+      {!sidebarCollapsed && (
+        <div
+          className="fixed inset-0 bg-black/40 z-20 md:hidden"
+          onClick={() => setSidebarCollapsed(true)}
+        />
+      )}
 
       {/* Main Content */}
-      <main className="relative z-10 flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
-        {activeTab === 'dashboard' && (
-          <Dashboard
-            setActiveTab={setActiveTab}
-            setSelectedDeckId={handleSetSelectedDeckId}
-            openDevModal={() => setIsDevModalOpen(true)}
-          />
-        )}
-        {activeTab === 'planner' && (
-          <Planner
-            setActiveTab={setActiveTab}
-            setGenerateFlashcardPayload={handleSetGeneratePayload}
-          />
-        )}
-        {activeTab === 'flashcards' && (
-          <Flashcards
-            generatePayload={generatePayload}
-            clearGeneratePayload={handleClearGeneratePayload}
-            selectedDeckId={selectedDeckId}
-            setSelectedDeckId={handleSetSelectedDeckId}
-          />
-        )}
-      </main>
+      <div className={`min-h-screen flex flex-col min-w-0 transition-all duration-300 ${sidebarCollapsed ? 'ml-0' : 'md:ml-64'}`}>
 
+        {/* Top bar for non-dashboard pages */}
+        {activeTab !== 'dashboard' && (
+          <header
+            className="sticky top-0 z-10 px-4 sm:px-6 py-3 flex items-center gap-2.5 sm:gap-3 bg-white/85 border-b border-slate-200/80 shadow-xs"
+            style={{ backdropFilter: 'blur(20px)' }}
+          >
+            {/* Mobile hamburger */}
+            <button
+              onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
+              className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors md:hidden cursor-pointer"
+            >
+              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+              </svg>
+            </button>
 
+            {/* Prominent Back to Dashboard button on left */}
+            <button
+              onClick={() => handleSetActiveTab('dashboard')}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-slate-700 hover:text-indigo-600 bg-white border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/50 transition-all shadow-xs cursor-pointer group"
+              title="Back to Dashboard"
+            >
+              <ArrowLeft className="w-3.5 h-3.5 group-hover:-translate-x-0.5 transition-transform" />
+              <span className="hidden sm:inline">Dashboard</span>
+            </button>
 
-      {/* Footer */}
-      <footer className="relative z-10 border-t border-white/6 py-6 mt-8"
-        style={{ background: 'linear-gradient(180deg, transparent 0%, rgba(7,11,20,0.95) 100%)', backdropFilter: 'blur(20px)' }}
-      >
-        <div className="max-w-7xl mx-auto px-4">
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-            {/* Brand */}
-            <div className="flex items-center gap-2 text-center sm:text-left">
-              <div className="text-xs text-slate-600 font-bold tracking-widest uppercase">
-                AetherStudy &copy; {new Date().getFullYear()}
-              </div>
-              <span className="text-slate-700 hidden sm:inline">·</span>
-              <div className="text-xs text-slate-600 hidden sm:inline">Modern AI Study Engine</div>
+            <span className="text-slate-300 text-xs hidden sm:inline">/</span>
+
+            {/* Page title */}
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-2 h-2 rounded-full bg-indigo-500 shrink-0" />
+              <span className="text-slate-700 text-sm font-bold truncate" style={{ fontFamily: 'var(--font-outfit)' }}>
+                {pageTitle[activeTab] || activeTab}
+              </span>
             </div>
 
-            {/* Team Badges */}
-            <div className="flex flex-wrap items-center justify-center gap-2.5 text-xs font-semibold">
+            {/* Right actions */}
+            <div className="ml-auto flex items-center gap-2">
+              <Show when="signed-out">
+                <div className="flex items-center gap-1.5 mr-1">
+                  <SignInButton mode="modal">
+                    <button className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold transition-all shadow-sm cursor-pointer">
+                      Sign In
+                    </button>
+                  </SignInButton>
+                  <SignUpButton mode="modal">
+                    <button className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition-all shadow-sm shadow-indigo-200 cursor-pointer">
+                      Sign Up
+                    </button>
+                  </SignUpButton>
+                </div>
+              </Show>
+
+              <Show when="signed-in">
+                <div className="flex items-center mr-1">
+                  <UserButton
+                    appearance={{
+                      elements: {
+                        userButtonAvatarBox: 'w-7 h-7 rounded-full',
+                      },
+                    }}
+                  />
+                </div>
+              </Show>
+
               <button
-                onClick={() => setIsDevModalOpen(true)}
-                className="inline-flex items-center gap-2 text-violet-300 font-extrabold tracking-wide bg-violet-950/50 hover:bg-violet-900/70 border border-violet-500/30 hover:border-violet-400/50 px-3.5 py-1.5 rounded-full shadow-[0_0_14px_rgba(124,58,237,0.2)] transition-all hover:scale-105"
+                onClick={() => setIsApiKeyModalOpen(true)}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-indigo-600 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 transition-all"
               >
-                <img src="/developer_avatar.png" alt="Jai Prakash Patel"
-                  className="w-5 h-5 rounded-full object-cover border border-violet-400/80 shadow-[0_0_6px_rgba(124,58,237,0.5)]" />
-                <LinkedInIcon className="w-3.5 h-3.5 text-violet-400" />
-                <span>Jai Prakash Patel</span>
+                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
+                </svg>
+                API Key
+              </button>
+              <button
+                onClick={() => handleSetActiveTab('dashboard')}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-slate-500 hover:text-slate-700 hover:bg-slate-100 transition-all border border-slate-200"
+              >
+                ← Dashboard
               </button>
             </div>
-          </div>
-        </div>
-      </footer>
+          </header>
+        )}
 
-      {/* Developer Modal */}
-      <DeveloperModal
-        isOpen={isDevModalOpen}
-        onClose={() => setIsDevModalOpen(false)}
-      />
+        <main className="flex-1 w-full max-w-full min-w-0 overflow-y-auto">
+          {activeTab === 'dashboard' && (
+            <Dashboard
+              setActiveTab={(tab) => handleSetActiveTab(tab as ActiveTab)}
+              setSelectedDeckId={(id) => setSelectedDeckId(id)}
+              openDevModal={() => setIsDevModalOpen(true)}
+              sidebarCollapsed={sidebarCollapsed}
+              toggleSidebar={() => setSidebarCollapsed(!sidebarCollapsed)}
+            />
+          )}
+
+          {activeTab === 'planner' && (
+            <div className="max-w-5xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
+              <Planner
+                setActiveTab={(tab) => handleSetActiveTab(tab as ActiveTab)}
+                setGenerateFlashcardPayload={(p) => setGeneratePayload(p)}
+              />
+            </div>
+          )}
+
+          {activeTab === 'flashcards' && (
+            <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
+              <Flashcards
+                generatePayload={generatePayload}
+                clearGeneratePayload={() => setGeneratePayload(null)}
+                selectedDeckId={selectedDeckId}
+                setSelectedDeckId={(id) => setSelectedDeckId(id)}
+              />
+            </div>
+          )}
+
+          {activeTab === 'mock-exam' && (
+            <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
+              <MockExamPage
+                setActiveTab={(tab) => handleSetActiveTab(tab as ActiveTab)}
+                setSelectedDeckId={(id) => setSelectedDeckId(id)}
+                openApiKeyModal={() => setIsApiKeyModalOpen(true)}
+              />
+            </div>
+          )}
+
+          {activeTab === 'youtube' && (
+            <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
+              <YouTubeConverter
+                setActiveTab={(tab) => handleSetActiveTab(tab as ActiveTab)}
+                setSelectedDeckId={(id) => setSelectedDeckId(id)}
+                openApiKeyModal={() => setIsApiKeyModalOpen(true)}
+              />
+            </div>
+          )}
+
+          {activeTab === 'group-study' && (
+            <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
+              <GroupStudyPage
+                setActiveTab={(tab) => handleSetActiveTab(tab as ActiveTab)}
+                setSelectedDeckId={(id) => setSelectedDeckId(id)}
+              />
+            </div>
+          )}
+
+          {activeTab === 'focus-timer' && (
+            <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
+              <FocusTimerPage setActiveTab={(tab) => handleSetActiveTab(tab as ActiveTab)} />
+            </div>
+          )}
+
+          {activeTab === 'chill-zone' && (
+            <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
+              <ChillZonePage setActiveTab={(tab) => handleSetActiveTab(tab as ActiveTab)} />
+            </div>
+          )}
+
+          {activeTab === 'goals' && (
+            <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
+              <GoalsPage setActiveTab={(tab) => handleSetActiveTab(tab as ActiveTab)} />
+            </div>
+          )}
+
+          {activeTab === 'progress' && (
+            <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
+              <ProgressPage
+                setActiveTab={(tab) => handleSetActiveTab(tab as ActiveTab)}
+                setSelectedDeckId={(id) => setSelectedDeckId(id)}
+              />
+            </div>
+          )}
+
+          {activeTab === 'notes' && (
+            <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
+              <NotesPage
+                setActiveTab={(tab) => handleSetActiveTab(tab as ActiveTab)}
+                setSelectedDeckId={(id) => setSelectedDeckId(id)}
+                openApiKeyModal={() => setIsApiKeyModalOpen(true)}
+              />
+            </div>
+          )}
+
+          {activeTab === 'settings' && (
+            <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
+              <SettingsPage setActiveTab={(tab) => handleSetActiveTab(tab as ActiveTab)} />
+            </div>
+          )}
+
+          {activeTab === 'developer' && (
+            <div className="max-w-4xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
+              <DeveloperProfile setActiveTab={(tab) => handleSetActiveTab(tab as ActiveTab)} />
+            </div>
+          )}
+        </main>
+      </div>
+
+      {/* Floating AI Study Buddy */}
+      <ChatBuddy />
+
+      {/* Modals */}
+      <DeveloperModal isOpen={isDevModalOpen} onClose={() => setIsDevModalOpen(false)} />
+      <ApiKeyModal isOpen={isApiKeyModalOpen} onClose={() => setIsApiKeyModalOpen(false)} />
     </div>
   );
 }
